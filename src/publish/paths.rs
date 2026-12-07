@@ -224,6 +224,7 @@ pub struct CollectPublishPathsOptions<'a> {
   pub root_dir: &'a Path,
   pub vendor_dir: Option<PathBuf>,
   pub file_patterns: FilePatterns,
+  pub file_filter: Option<FilePatterns>,
   pub force_include_paths: Vec<PathBuf>,
   pub diagnostics_collector: &'a PublishDiagnosticsCollector,
 }
@@ -232,8 +233,13 @@ pub fn collect_publish_paths(
   opts: CollectPublishPathsOptions,
 ) -> Result<Vec<CollectedPublishPath>, AnyError> {
   let diagnostics_collector = opts.diagnostics_collector;
-  let publish_paths =
+  let mut publish_paths =
     collect_paths(opts.vendor_dir, diagnostics_collector, opts.file_patterns);
+  if let Some(file_filter) = &opts.file_filter {
+    publish_paths.retain(|path| {
+      file_filter.matches_path(path, deno_config::glob::PathKind::File)
+    });
+  }
   let publish_paths_set = publish_paths.iter().cloned().collect::<HashSet<_>>();
   let capacity = publish_paths.len() + opts.force_include_paths.len();
   let mut paths = HashSet::with_capacity(capacity);

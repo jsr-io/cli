@@ -232,13 +232,14 @@ pub async fn pack(
 }
 
 /// Applies the file patterns from the command line, and excludes the tarball
-/// that `pack` writes.
+/// that `pack` writes. `--include` narrows the files that `publish` would
+/// select rather than replacing its `include`.
 fn adjust_file_patterns(
   package: &JsrPackageConfig,
   file_patterns: &mut FilePatterns,
   pack_flags: &PackFlags,
   cwd: &Path,
-) -> Result<(), AnyError> {
+) -> Result<Option<FilePatterns>, AnyError> {
   let package_dir = package.config_file.dir_path();
   // Unless the package lists what to publish, a `.tgz` at its root is likely
   // the output of an earlier `pack`, so it's left out.
@@ -247,13 +248,18 @@ fn adjust_file_patterns(
       .exclude
       .push(PathOrPattern::from_relative(&package_dir, "*.tgz")?);
   }
-  if !pack_flags.files.include.is_empty() {
-    file_patterns.include =
-      Some(PathOrPatternSet::from_include_relative_path_or_patterns(
+  let file_filter = if pack_flags.files.include.is_empty() {
+    None
+  } else {
+    Some(FilePatterns {
+      base: package_dir.clone(),
+      include: Some(PathOrPatternSet::from_include_relative_path_or_patterns(
         &package_dir,
         &pack_flags.files.include,
-      )?);
-  }
+      )?),
+      exclude: Default::default(),
+    })
+  };
   file_patterns.exclude.append(
     PathOrPatternSet::from_exclude_relative_path_or_patterns(
       &package_dir,
@@ -267,7 +273,7 @@ fn adjust_file_patterns(
   file_patterns
     .exclude
     .push(PathOrPattern::Path(cwd.join(output)));
-  Ok(())
+  Ok(file_filter)
 }
 
 fn output_path(

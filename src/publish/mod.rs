@@ -223,9 +223,12 @@ pub async fn publish(options: PublishOptions) -> Result<(), AnyError> {
   Ok(())
 }
 
-/// Changes the file patterns that select a package's files.
-pub(crate) type AdjustFilePatterns<'a> =
-  &'a dyn Fn(&JsrPackageConfig, &mut FilePatterns) -> Result<(), AnyError>;
+/// Changes the file patterns that select a package's files, and returns
+/// patterns that the selected files must also match.
+pub(crate) type AdjustFilePatterns<'a> = &'a dyn Fn(
+  &JsrPackageConfig,
+  &mut FilePatterns,
+) -> Result<Option<FilePatterns>, AnyError>;
 
 pub(crate) struct PrepareOptions<'a> {
   pub allow_slow_types: bool,
@@ -549,9 +552,12 @@ impl<'a> PublishPreparer<'a> {
     })?;
     let (scope, name_no_scope) = registry::parse_package_name(&package.name)?;
     let mut file_patterns = package.member_dir.to_publish_config()?.files;
-    if let Some(adjust_file_patterns) = self.adjust_file_patterns {
-      adjust_file_patterns(package, &mut file_patterns)?;
-    }
+    let file_filter = match self.adjust_file_patterns {
+      Some(adjust_file_patterns) => {
+        adjust_file_patterns(package, &mut file_patterns)?
+      }
+      None => None,
+    };
 
     let workspace = self.factory.workspace_directory()?.workspace.clone();
     let vendor_dir = workspace.vendor_dir_path().cloned();
@@ -572,6 +578,7 @@ impl<'a> PublishPreparer<'a> {
             vendor_dir,
             diagnostics_collector: &diagnostics_collector,
             file_patterns,
+            file_filter,
             force_include_paths: vec![config_path],
           })?;
         let all_jsr_packages = FolderScopedMap::from_map(
