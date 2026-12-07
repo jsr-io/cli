@@ -9,7 +9,7 @@ license = "MIT"
 repository = "https://github.com/jsr-io/cli"
 
 [workspace.dependencies]
-# deno crates, pinned to the versions used by Deno 2.9
+# deno crates
 deno_ast = { version = "=0.53.3" }
 deno_cache_dir = "0.52.0"
 deno_config = { version = "0.110.0", features = ["workspace"] }
@@ -30,7 +30,7 @@ sys_traits = { version = "0.1.28", features = ["getrandom", "filetime", "libc", 
 
 anyhow = "1.0.57"
 aws-lc-rs = "1.18.2"
-# like Deno, so release builds for x86_64 windows don't need NASM installed
+# so release builds for x86_64 windows don't need NASM installed
 aws-lc-sys = { version = "0.46.0", features = ["prebuilt-nasm"] }
 async-trait = "0.1.73"
 base64 = "0.22.1"
@@ -51,7 +51,7 @@ parking_lot = "0.12.0"
 percent-encoding = "2.3.0"
 p256 = { version = "0.13.2", features = ["ecdsa", "pem"] }
 regex = "1.7.0"
-reqwest = { version = "0.12.5", default-features = false, features = ["rustls-tls", "http2"] }
+reqwest = { version = "0.12.5", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "http2"] }
 serde = { version = "1.0.149", features = ["derive"] }
 serde_json = "1.0.85"
 sha2 = { version = "0.10.8", features = ["oid"] }

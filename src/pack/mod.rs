@@ -27,7 +27,7 @@ use crate::publish::PrepareOptions;
 use crate::publish::prepare_packages;
 use crate::util::display::human_size;
 
-/// The arguments of `deno pack`.
+/// The arguments of `jsr pack`.
 #[derive(Debug, Clone, Default)]
 pub struct PackFlags {
   pub files: FileFlags,
