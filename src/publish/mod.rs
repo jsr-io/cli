@@ -28,6 +28,8 @@ use futures::StreamExt;
 use futures::future::LocalBoxFuture;
 use futures::stream::FuturesUnordered;
 use http_body_util::BodyExt;
+use jsonc_parser::ParseOptions;
+use jsonc_parser::cst::CstRootNode;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
@@ -570,6 +572,7 @@ impl<'a> PublishPreparer<'a> {
       let module_content_provider = self.module_content_provider.clone();
       let config_path = config_path.clone();
       let config_url = deno_json.specifier.clone();
+      let version = version.clone();
       let has_license_field = package.license.is_some();
       let require_license = !self.pack;
       let current_package_name = package.name.clone();
@@ -583,8 +586,19 @@ impl<'a> PublishPreparer<'a> {
             diagnostics_collector: &diagnostics_collector,
             file_patterns,
             file_filter,
-            force_include_paths: vec![config_path],
+            force_include_paths: vec![config_path.clone()],
           })?;
+        if let Some(config) =
+          publish_paths.iter_mut().find(|p| p.path == config_path)
+        {
+          let text =
+            std::fs::read_to_string(&config.path).with_context(|| {
+              format!("failed reading '{}'.", config.path.display())
+            })?;
+          if let Some(text) = set_config_version(&text, &version)? {
+            config.maybe_content = Some(text.into_bytes());
+          }
+        }
         let all_jsr_packages = FolderScopedMap::from_map(
           workspace
             .jsr_packages()
@@ -662,6 +676,30 @@ impl<'a> PublishPreparer<'a> {
         .into_owned(),
     }))
   }
+}
+
+fn set_config_version(
+  text: &str,
+  version: &str,
+) -> Result<Option<String>, AnyError> {
+  let root = CstRootNode::parse(text, &ParseOptions::default())?;
+  let object = root.object_value_or_set();
+  match object.get("version") {
+    Some(prop) => {
+      let current = prop
+        .value()
+        .and_then(|value| value.as_string_lit())
+        .and_then(|value| value.decoded_value().ok());
+      if current.as_deref() == Some(version) {
+        return Ok(None);
+      }
+      prop.set_value(version.into());
+    }
+    None => {
+      object.append("version", version.into());
+    }
+  }
+  Ok(Some(root.to_string()))
 }
 
 #[derive(Serialize)]
@@ -1646,9 +1684,38 @@ mod tests {
   use deno_ast::ModuleSpecifier;
 
   use super::has_license_file;
+  use super::set_config_version;
   use super::tar::PublishableTarball;
   use super::tar::PublishableTarballFile;
   use super::verify_version_manifest;
+
+  #[test]
+  fn test_set_config_version() {
+    assert_eq!(
+      set_config_version(
+        "{\n  // comment\n  \"name\": \"@foo/bar\",\n  \"version\": \"1.0.0\",\n}\n",
+        "1.1.0",
+      )
+      .unwrap()
+      .unwrap(),
+      "{\n  // comment\n  \"name\": \"@foo/bar\",\n  \"version\": \"1.1.0\",\n}\n",
+    );
+    assert_eq!(
+      set_config_version(
+        "{ \"name\": \"@foo/bar\", \"version\": \"1.0.0\" }",
+        "1.0.0",
+      )
+      .unwrap(),
+      None,
+    );
+    let updated =
+      set_config_version("{\n  \"name\": \"@foo/bar\"\n}\n", "1.1.0")
+        .unwrap()
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_str(&updated).unwrap();
+    assert_eq!(json["version"], "1.1.0");
+    assert_eq!(json["name"], "@foo/bar");
+  }
 
   #[test]
   fn test_verify_version_manifest() {
