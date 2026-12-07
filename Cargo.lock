@@ -2080,6 +2080,7 @@ dependencies = [
  "http",
  "http-body",
  "http-body-util",
+ "jsonc-parser",
  "jsr_npm_tarball",
  "lazy-regex",
  "log",
