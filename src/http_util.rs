@@ -63,10 +63,15 @@ impl HttpClientProvider {
   }
 }
 
+fn client_builder() -> reqwest::ClientBuilder {
+  let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+  reqwest::Client::builder()
+}
+
 fn create_reqwest_client(
   identity: Option<reqwest::Identity>,
 ) -> Result<reqwest::Client, AnyError> {
-  let mut builder = reqwest::Client::builder()
+  let mut builder = client_builder()
     .user_agent(USER_AGENT)
     // redirects are handled manually so that the authorization header can be
     // stripped when redirecting to a different origin
@@ -385,7 +390,7 @@ mod test {
       Some("system"),
       Some(" mozilla, system "),
     ] {
-      add_ca_stores(reqwest::Client::builder().use_rustls_tls(), stores)
+      add_ca_stores(client_builder().use_rustls_tls(), stores)
         .unwrap()
         .build()
         .unwrap();
