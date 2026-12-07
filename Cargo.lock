@@ -2111,7 +2111,7 @@ dependencies = [
 [[package]]
 name = "jsr_npm_tarball"
 version = "0.1.0"
-source = "git+https://github.com/jsr-io/jsr?rev=d168e50843e266b6ca0d963b68c3a76b4b045765#d168e50843e266b6ca0d963b68c3a76b4b045765"
+source = "git+https://github.com/jsr-io/jsr?rev=129d36d759da97dcf205886e5e1ca9ce0871a2c8#129d36d759da97dcf205886e5e1ca9ce0871a2c8"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
