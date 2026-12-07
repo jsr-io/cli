@@ -217,7 +217,7 @@ struct PackArgs {
 struct PublishArgs {
   /// The API token to use when publishing. If unset, interactive
   /// authentication is be used
-  #[arg(long)]
+  #[arg(long, env = "JSR_TOKEN", hide_env_values = true)]
   token: Option<String>,
 
   /// Prepare the package for publishing performing all checks and

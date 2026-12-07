@@ -78,6 +78,7 @@ JavaScript and source maps generated from them, and declarations in `_dist/`.
 | Variable            | Description                                                                    |
 | ------------------- | ------------------------------------------------------------------------------ |
 | `JSR_URL`           | Registry to publish to. Defaults to `https://jsr.io`.                          |
+| `JSR_TOKEN`         | API token for `jsr publish`, like `--token`.                                   |
 | `JSR_LOG`           | Log filter, for example `debug`.                                               |
 | `JSR_LOG_STYLE`     | `auto`, `always` or `never` color in log output.                               |
 | `DENO_DIR`          | Cache for downloaded dependencies.                                             |

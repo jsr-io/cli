@@ -1,4 +1,13 @@
 {
-  "args": "publish --token 'sadfasdf'",
-  "output": "successful.out"
+  "tests": {
+    "token_flag": {
+      "args": "publish --token 'sadfasdf'",
+      "output": "successful.out"
+    },
+    "token_env": {
+      "args": "publish",
+      "envs": { "JSR_TOKEN": "sadfasdf" },
+      "output": "successful.out"
+    }
+  }
 }

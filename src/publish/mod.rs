@@ -195,7 +195,12 @@ pub async fn publish(options: PublishOptions) -> Result<(), AnyError> {
   }
 
   if options.dry_run {
-    for (_, package) in prepared_data.package_by_name {
+    let mut packages = prepared_data
+      .package_by_name
+      .into_iter()
+      .collect::<Vec<_>>();
+    packages.sort_by(|(a, _), (b, _)| a.cmp(b));
+    for (_, package) in packages {
       log::info!(
         "{} of {} with files:",
         colors::green_bold("Simulating publish"),
