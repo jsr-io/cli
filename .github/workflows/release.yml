@@ -40,8 +40,8 @@ jobs:
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
           - { target: x86_64-unknown-linux-musl, os: ubuntu-22.04 }
           - { target: aarch64-unknown-linux-musl, os: ubuntu-22.04-arm }
-          - { target: x86_64-apple-darwin, os: macos-14 }
-          - { target: aarch64-apple-darwin, os: macos-14 }
+          - { target: x86_64-apple-darwin, os: macos-15 }
+          - { target: aarch64-apple-darwin, os: macos-15 }
           - { target: x86_64-pc-windows-msvc, os: windows-2022 }
           - { target: aarch64-pc-windows-msvc, os: windows-11-arm }
     steps:
@@ -80,7 +80,7 @@ jobs:
       - name: Build
         run: cargo build --locked --release --bin jsr --target ${{ matrix.target }}
       - name: Smoke test
-        # macos-14 runners are arm64 and can't run the x86_64 binary
+        # macos-15 runners are arm64 and can't run the x86_64 binary
         if: matrix.target != 'x86_64-apple-darwin'
         run: target/${{ matrix.target }}/release/jsr --help
       - name: Zip
