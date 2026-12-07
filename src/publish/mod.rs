@@ -223,8 +223,7 @@ pub async fn publish(options: PublishOptions) -> Result<(), AnyError> {
   Ok(())
 }
 
-/// Changes the file patterns that select a package's files, and returns
-/// patterns that the selected files must also match.
+/// Changes the file patterns that select a package's files.
 pub(crate) type AdjustFilePatterns<'a> = &'a dyn Fn(
   &JsrPackageConfig,
   &mut FilePatterns,

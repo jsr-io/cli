@@ -232,8 +232,7 @@ pub async fn pack(
 }
 
 /// Applies the file patterns from the command line, and excludes the tarball
-/// that `pack` writes. `--include` narrows the files that `publish` would
-/// select rather than replacing its `include`.
+/// that `pack` writes.
 fn adjust_file_patterns(
   package: &JsrPackageConfig,
   file_patterns: &mut FilePatterns,
