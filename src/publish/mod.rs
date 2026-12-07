@@ -224,10 +224,11 @@ pub async fn publish(options: PublishOptions) -> Result<(), AnyError> {
 }
 
 /// Changes the file patterns that select a package's files.
-pub(crate) type AdjustFilePatterns<'a> = &'a dyn Fn(
-  &JsrPackageConfig,
-  &mut FilePatterns,
-) -> Result<Option<FilePatterns>, AnyError>;
+pub(crate) type AdjustFilePatterns<'a> =
+  &'a dyn Fn(
+    &JsrPackageConfig,
+    &mut FilePatterns,
+  ) -> Result<Option<FilePatterns>, AnyError>;
 
 pub(crate) struct PrepareOptions<'a> {
   pub allow_slow_types: bool,
