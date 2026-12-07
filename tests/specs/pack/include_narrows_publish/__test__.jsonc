@@ -1,0 +1,19 @@
+{
+  "tempDir": true,
+  "tests": {
+    "include_only_narrows_publish_include": {
+      "steps": [{
+        "args": "pack --allow-dirty src/mod.ts extra.txt",
+        "output": "[WILDCARD]✓[WILDCARD]test-include-narrows-1.0.0.tgz[WILDCARD]"
+      }, {
+        "if": "unix",
+        "commandName": "bash",
+        "args": [
+          "-c",
+          "tar -tzf test-include-narrows-1.0.0.tgz | LC_ALL=C sort"
+        ],
+        "output": "tarball_contents.out"
+      }]
+    }
+  }
+}
