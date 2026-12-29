@@ -7,7 +7,7 @@ use std::sync::Arc;
 use deno_error::JsErrorBox;
 use deno_npm_cache::NpmCacheHttpClientBytesResponse;
 use deno_npm_cache::NpmCacheHttpClientResponse;
-use deno_npm_cache::NpmPackumentFormat;
+use deno_npm_cache::NpmPackumentRequestFormat;
 use deno_npmrc::RegistryConfig;
 use deno_terminal::colors;
 use url::Url;
@@ -25,17 +25,12 @@ pub type NpmInstallerFactory = deno_npm_installer::NpmInstallerFactory<
 #[derive(Debug)]
 pub struct NpmCacheHttpClient {
   http_client_provider: Arc<HttpClientProvider>,
-  packument_format: NpmPackumentFormat,
 }
 
 impl NpmCacheHttpClient {
-  pub fn new(
-    http_client_provider: Arc<HttpClientProvider>,
-    packument_format: NpmPackumentFormat,
-  ) -> Self {
+  pub fn new(http_client_provider: Arc<HttpClientProvider>) -> Self {
     Self {
       http_client_provider,
-      packument_format,
     }
   }
 
@@ -66,6 +61,7 @@ impl deno_npm_cache::NpmCacheHttpClient for NpmCacheHttpClient {
     maybe_auth: Option<String>,
     maybe_etag: Option<String>,
     maybe_registry_config: Option<&RegistryConfig>,
+    maybe_packument_format: Option<NpmPackumentRequestFormat>,
   ) -> Result<NpmCacheHttpClientResponse, deno_npm_cache::DownloadError> {
     log::info!("{} {}", colors::green("Download"), url);
     let client = self
@@ -87,7 +83,7 @@ impl deno_npm_cache::NpmCacheHttpClient for NpmCacheHttpClient {
         http::header::HeaderValue::try_from(etag).unwrap(),
       );
     }
-    if self.packument_format == NpmPackumentFormat::Abbreviated {
+    if maybe_packument_format == Some(NpmPackumentRequestFormat::Abbreviated) {
       // Request the abbreviated install manifest when possible. Uses content
       // negotiation with quality factors for registry compatibility (some
       // registries don't support the abbreviated format and need the JSON

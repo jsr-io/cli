@@ -8,11 +8,7 @@ use std::sync::Arc;
 use crate::util::is_builtin_node_module;
 use deno_ast::ModuleSpecifier;
 use deno_ast::ParsedSource;
-use deno_ast::SourcePos;
-use deno_ast::SourceRange;
-use deno_ast::SourceRangedForSpanned;
 use deno_ast::SourceTextInfo;
-use deno_ast::SourceTextProvider;
 use deno_ast::TextChange;
 use deno_ast::diagnostics::Diagnostic;
 use deno_ast::diagnostics::DiagnosticLevel;
@@ -22,9 +18,7 @@ use deno_ast::diagnostics::DiagnosticSnippetHighlight;
 use deno_ast::diagnostics::DiagnosticSnippetHighlightStyle;
 use deno_ast::diagnostics::DiagnosticSourcePos;
 use deno_ast::diagnostics::DiagnosticSourceRange;
-use deno_ast::swc::ecma_visit::Visit;
-use deno_ast::swc::ecma_visit::VisitWith;
-use deno_ast::swc::ecma_visit::noop_visit_type;
+use deno_ast::oxc::ast_visit::Visit;
 use deno_config::workspace::WorkspaceDirectory;
 use deno_graph::analysis::DependencyDescriptor;
 use deno_graph::analysis::DynamicTemplatePart;
@@ -58,25 +52,25 @@ pub enum SpecifierUnfurlerDiagnostic {
   UnanalyzableDynamicImport {
     specifier: ModuleSpecifier,
     text_info: SourceTextInfo,
-    range: SourceRange,
+    range: std::ops::Range<usize>,
   },
   UnanalyzableImportMetaResolve {
     specifier: ModuleSpecifier,
     text_info: SourceTextInfo,
-    range: SourceRange,
+    range: std::ops::Range<usize>,
   },
   ResolvingNpmWorkspacePackage {
     specifier: ModuleSpecifier,
     package_name: String,
     text_info: SourceTextInfo,
-    range: SourceRange,
+    range: std::ops::Range<usize>,
     reason: String,
   },
   UnsupportedPkgJsonSpecifier {
     specifier: ModuleSpecifier,
     scheme: String,
     text_info: SourceTextInfo,
-    range: SourceRange,
+    range: std::ops::Range<usize>,
     package_name: String,
   },
 }
@@ -149,7 +143,7 @@ impl Diagnostic for SpecifierUnfurlerDiagnostic {
       } => DiagnosticLocation::ModulePosition {
         specifier: Cow::Borrowed(specifier),
         text_info: Cow::Borrowed(text_info),
-        source_pos: DiagnosticSourcePos::SourcePos(range.start),
+        source_pos: DiagnosticSourcePos::ByteIndex(range.start),
       },
       SpecifierUnfurlerDiagnostic::UnanalyzableImportMetaResolve {
         specifier,
@@ -158,7 +152,7 @@ impl Diagnostic for SpecifierUnfurlerDiagnostic {
       } => DiagnosticLocation::ModulePosition {
         specifier: Cow::Borrowed(specifier),
         text_info: Cow::Borrowed(text_info),
-        source_pos: DiagnosticSourcePos::SourcePos(range.start),
+        source_pos: DiagnosticSourcePos::ByteIndex(range.start),
       },
       SpecifierUnfurlerDiagnostic::ResolvingNpmWorkspacePackage {
         specifier,
@@ -168,7 +162,7 @@ impl Diagnostic for SpecifierUnfurlerDiagnostic {
       } => DiagnosticLocation::ModulePosition {
         specifier: Cow::Borrowed(specifier),
         text_info: Cow::Borrowed(text_info),
-        source_pos: DiagnosticSourcePos::SourcePos(range.start),
+        source_pos: DiagnosticSourcePos::ByteIndex(range.start),
       },
       SpecifierUnfurlerDiagnostic::UnsupportedPkgJsonSpecifier {
         specifier,
@@ -178,7 +172,7 @@ impl Diagnostic for SpecifierUnfurlerDiagnostic {
       } => DiagnosticLocation::ModulePosition {
         specifier: Cow::Borrowed(specifier),
         text_info: Cow::Borrowed(text_info),
-        source_pos: DiagnosticSourcePos::SourcePos(range.start),
+        source_pos: DiagnosticSourcePos::ByteIndex(range.start),
       },
     }
   }
@@ -194,8 +188,8 @@ impl Diagnostic for SpecifierUnfurlerDiagnostic {
         highlights: vec![DiagnosticSnippetHighlight {
           style: DiagnosticSnippetHighlightStyle::Warning,
           range: DiagnosticSourceRange {
-            start: DiagnosticSourcePos::SourcePos(range.start),
-            end: DiagnosticSourcePos::SourcePos(range.end),
+            start: DiagnosticSourcePos::ByteIndex(range.start),
+            end: DiagnosticSourcePos::ByteIndex(range.end),
           },
           description: Some("the unanalyzable dynamic import".into()),
         }],
@@ -209,8 +203,8 @@ impl Diagnostic for SpecifierUnfurlerDiagnostic {
         highlights: vec![DiagnosticSnippetHighlight {
           style: DiagnosticSnippetHighlightStyle::Warning,
           range: DiagnosticSourceRange {
-            start: DiagnosticSourcePos::SourcePos(range.start),
-            end: DiagnosticSourcePos::SourcePos(range.end),
+            start: DiagnosticSourcePos::ByteIndex(range.start),
+            end: DiagnosticSourcePos::ByteIndex(range.end),
           },
           description: Some("the unanalyzable import.meta.resolve call".into()),
         }],
@@ -224,8 +218,8 @@ impl Diagnostic for SpecifierUnfurlerDiagnostic {
         highlights: vec![DiagnosticSnippetHighlight {
           style: DiagnosticSnippetHighlightStyle::Warning,
           range: DiagnosticSourceRange {
-            start: DiagnosticSourcePos::SourcePos(range.start),
-            end: DiagnosticSourcePos::SourcePos(range.end),
+            start: DiagnosticSourcePos::ByteIndex(range.start),
+            end: DiagnosticSourcePos::ByteIndex(range.end),
           },
           description: Some("the unresolved import".into()),
         }],
@@ -239,8 +233,8 @@ impl Diagnostic for SpecifierUnfurlerDiagnostic {
         highlights: vec![DiagnosticSnippetHighlight {
           style: DiagnosticSnippetHighlightStyle::Warning,
           range: DiagnosticSourceRange {
-            start: DiagnosticSourcePos::SourcePos(range.start),
-            end: DiagnosticSourcePos::SourcePos(range.end),
+            start: DiagnosticSourcePos::ByteIndex(range.start),
+            end: DiagnosticSourcePos::ByteIndex(range.end),
           },
           description: Some("the import".into()),
         }],
@@ -321,10 +315,10 @@ enum UnfurlSpecifierError {
   },
 }
 
-#[derive(Copy, Clone)]
+#[derive(Clone)]
 pub enum PositionOrSourceRangeRef<'a> {
   PositionRange(&'a deno_graph::PositionRange),
-  SourceRange(SourceRange<SourcePos>),
+  SourceRange(std::ops::Range<usize>),
 }
 
 #[sys_traits::auto_impl]
@@ -373,11 +367,7 @@ impl<TSys: SpecifierUnfurlerSys> SpecifierUnfurler<TSys> {
       Err(diagnostic) => {
         let range = match range {
           PositionOrSourceRangeRef::PositionRange(position_range) => {
-            let range = to_range(text_info, position_range);
-            SourceRange::new(
-              text_info.start_pos() + range.start,
-              text_info.start_pos() + range.end,
-            )
+            to_range(text_info, position_range)
           }
           PositionOrSourceRangeRef::SourceRange(source_range) => source_range,
         };
@@ -922,16 +912,14 @@ impl<TSys: SpecifierUnfurlerSys> SpecifierUnfurler<TSys> {
           specifier,
           resolution_kind,
           text_info,
-          range,
+          range.clone(),
           diagnostic_reporter,
         ) {
           let range = match range {
             PositionOrSourceRangeRef::PositionRange(position_range) => {
               to_range(text_info, position_range)
             }
-            PositionOrSourceRangeRef::SourceRange(source_range) => {
-              source_range.as_byte_range(parsed_source.start_pos())
-            }
+            PositionOrSourceRangeRef::SourceRange(source_range) => source_range,
           };
           if let Some(text_change) =
             specifier_text_change(text_info, range, &unfurled, context)
@@ -943,7 +931,7 @@ impl<TSys: SpecifierUnfurlerSys> SpecifierUnfurler<TSys> {
     // collect import declaration start positions to correctly insert @ts-types
     // comments when multiple imports are on the same line
     let mut specifier_collector = SpecifierStartCollector::default();
-    parsed_source.program().visit_with(&mut specifier_collector);
+    specifier_collector.visit_program(parsed_source.program());
 
     for dep in &module_info.dependencies {
       match dep {
@@ -980,16 +968,17 @@ impl<TSys: SpecifierUnfurlerSys> SpecifierUnfurler<TSys> {
           {
             // insert @ts-types comment before the import declaration
             let specifier_range =
-              dep.specifier_range.as_source_range(text_info);
+              crate::unfurl_utils::position_range_to_byte_range(
+                text_info,
+                &dep.specifier_range,
+              );
             let decl_start_byte_index = specifier_collector
               .specifier_to_decl_start
               .get(&specifier_range)
-              .map(|start| start.as_byte_index(text_info.range().start))
+              .copied()
               .unwrap_or_else(|| {
                 // fallback to line start if not found (shouldn't happen)
-                let line_start =
-                  text_info.line_start(dep.specifier_range.start.line);
-                line_start.as_byte_index(text_info.range().start)
+                text_info.line_start(dep.specifier_range.start.line)
               });
             if let Some(comment) = ts_types_comment(&types_specifier) {
               // use block comment so it works even with multiple imports on one line
@@ -1026,7 +1015,7 @@ impl<TSys: SpecifierUnfurlerSys> SpecifierUnfurler<TSys> {
             diagnostic_reporter(
               SpecifierUnfurlerDiagnostic::UnanalyzableDynamicImport {
                 specifier: url.to_owned(),
-                range: SourceRange::new(start_pos, end_pos),
+                range: start_pos..end_pos,
                 text_info: text_info.clone(),
               },
             );
@@ -1080,7 +1069,7 @@ impl<TSys: SpecifierUnfurlerSys> SpecifierUnfurler<TSys> {
     }
 
     let mut collector = ImportMetaResolveCollector::default();
-    parsed_source.program().visit_with(&mut collector);
+    collector.visit_program(parsed_source.program());
     for (range, specifier) in collector.specifiers {
       analyze_specifier(
         &specifier,
@@ -1139,31 +1128,43 @@ fn relative_url(
 /// when multiple imports appear on the same line.
 #[derive(Default)]
 struct SpecifierStartCollector {
-  /// Maps the specifier source range to the start position of the declaration.
-  specifier_to_decl_start: HashMap<SourceRange<SourcePos>, SourcePos>,
+  /// Maps the specifier byte range to the start byte index of the declaration.
+  specifier_to_decl_start: HashMap<std::ops::Range<usize>, usize>,
 }
 
-impl Visit for SpecifierStartCollector {
-  noop_visit_type!();
+impl SpecifierStartCollector {
+  fn insert(
+    &mut self,
+    decl_span: deno_ast::oxc::span::Span,
+    src_span: deno_ast::oxc::span::Span,
+  ) {
+    self.specifier_to_decl_start.insert(
+      src_span.start as usize..src_span.end as usize,
+      decl_span.start as usize,
+    );
+  }
+}
 
-  fn visit_import_decl(&mut self, node: &deno_ast::swc::ast::ImportDecl) {
-    let decl_start = node.range().start;
-    let src_range = node.src.range();
-    self.specifier_to_decl_start.insert(src_range, decl_start);
+impl<'a> Visit<'a> for SpecifierStartCollector {
+  fn visit_import_declaration(
+    &mut self,
+    node: &deno_ast::oxc::ast::ast::ImportDeclaration<'a>,
+  ) {
+    self.insert(node.span, node.source.span);
   }
 
-  fn visit_export_all(&mut self, node: &deno_ast::swc::ast::ExportAll) {
-    let decl_start = node.range().start;
-    let src_range = node.src.range();
-    self.specifier_to_decl_start.insert(src_range, decl_start);
+  fn visit_export_all_declaration(
+    &mut self,
+    node: &deno_ast::oxc::ast::ast::ExportAllDeclaration<'a>,
+  ) {
+    self.insert(node.span, node.source.span);
   }
 
-  fn visit_named_export(&mut self, node: &deno_ast::swc::ast::NamedExport) {
-    if let Some(src) = &node.src {
-      let decl_start = node.range().start;
-      let src_range = src.range();
-      self.specifier_to_decl_start.insert(src_range, decl_start);
-    }
+  fn visit_export_from_declaration(
+    &mut self,
+    node: &deno_ast::oxc::ast::ast::ExportFromDeclaration<'a>,
+  ) {
+    self.insert(node.span, node.source.span);
   }
 }
 
@@ -1189,16 +1190,22 @@ mod tests {
 
   use super::*;
 
-  fn parse_ast(specifier: &Url, source_code: &str) -> ParsedSource {
+  fn parse_ast(specifier: &Url, source_code: &str) -> ParsedSource<'static> {
     let media_type = MediaType::from_specifier(specifier);
-    deno_ast::parse_module(deno_ast::ParseParams {
-      specifier: specifier.clone(),
-      media_type,
-      capture_tokens: false,
-      maybe_syntax: None,
-      scope_analysis: false,
-      text: source_code.into(),
-    })
+    // leaked for simplicity in tests
+    let allocator =
+      Box::leak(Box::new(deno_ast::oxc::allocator::Allocator::default()));
+    deno_ast::parse_module(
+      allocator,
+      deno_ast::ParseParams {
+        specifier: specifier.clone(),
+        media_type,
+        capture_tokens: false,
+        maybe_source_type: None,
+        scope_analysis: false,
+        text: source_code.into(),
+      },
+    )
     .unwrap()
   }
 
@@ -1264,7 +1271,7 @@ mod tests {
 
     // Unfurling TS file should apply changes.
     {
-      let source_code = r#"import express from "express";"
+      let source_code = r#"import express from "express";
 import foo from "lib/foo.ts";
 import bar from "lib/bar.ts";
 import fizz from "fizz";
@@ -1326,7 +1333,7 @@ import.meta.resolve(nonAnalyzable);
         "{:?}",
         d[2]
       );
-      let expected_source = r#"import express from "npm:express@5";"
+      let expected_source = r#"import express from "npm:express@5";
 import foo from "./lib/foo.ts";
 import bar from "./lib/bar.ts";
 import fizz from "./fizz/mod.ts";
@@ -1363,12 +1370,12 @@ import.meta.resolve(nonAnalyzable);
 
     // Unfurling .d.ts file should use types resolution.
     {
-      let source_code = r#"import express from "express";"
+      let source_code = r#"import express from "express";
 export type * from "./c";
 "#;
       let unfurled_source =
         unfurl_text(&cwd.join("mod.d.ts"), source_code, &unfurler);
-      let expected_source = r#"import express from "npm:express@5";"
+      let expected_source = r#"import express from "npm:express@5";
 export type * from "./c.d.ts";
 "#;
       assert_eq!(unfurled_source, expected_source);

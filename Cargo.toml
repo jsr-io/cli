@@ -10,22 +10,23 @@ repository = "https://github.com/jsr-io/cli"
 
 [workspace.dependencies]
 # deno crates
+# oxc port: the deno libs come from denoland/deno#37314 until they are released.
 deno_ast = { version = "=0.53.3" }
-deno_cache_dir = "0.52.0"
-deno_config = { version = "0.110.0", features = ["workspace"] }
+deno_cache_dir = { git = "https://github.com/crowlKats/deno", branch = "oxc-port" }
+deno_config = { git = "https://github.com/crowlKats/deno", branch = "oxc-port", features = ["workspace"] }
 deno_graph = { version = "=0.111.1", default-features = false, features = ["fast_check"] }
 deno_error = "=0.7.1"
-deno_maybe_sync = "0.47.0"
-deno_npm_cache = "0.79.0"
-deno_npm_installer = "0.55.0"
-deno_npmrc = "0.21.0"
+deno_maybe_sync = { git = "https://github.com/crowlKats/deno", branch = "oxc-port" }
+deno_npm_cache = { git = "https://github.com/crowlKats/deno", branch = "oxc-port" }
+deno_npm_installer = { git = "https://github.com/crowlKats/deno", branch = "oxc-port" }
+deno_npmrc = { git = "https://github.com/crowlKats/deno", branch = "oxc-port" }
 deno_media_type = { version = "=0.4.0", features = ["module_specifier"] }
-deno_package_json = { version = "0.62.0", default-features = false }
+deno_package_json = { git = "https://github.com/crowlKats/deno", branch = "oxc-port", default-features = false }
 deno_path_util = "=0.6.4"
-deno_resolver = { version = "0.91.0", features = ["deno_ast", "graph"] }
-deno_semver = "=0.10.1"
+deno_resolver = { git = "https://github.com/crowlKats/deno", branch = "oxc-port", features = ["deno_ast", "graph"] }
+deno_semver = "=0.10.2"
 deno_terminal = "=0.2.3"
-node_resolver = { version = "0.98.0" }
+node_resolver = { git = "https://github.com/crowlKats/deno", branch = "oxc-port" }
 sys_traits = { version = "0.1.28", features = ["getrandom", "filetime", "libc", "serde_json", "real", "strip_unc", "winapi"] }
 
 anyhow = "1.0.57"
@@ -39,7 +40,8 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 env_logger = { version = "=0.11.6", default-features = false }
 jsonc-parser = { version = "0.32.1", features = ["cst"] }
-jsr_npm_tarball = { git = "https://github.com/jsr-io/jsr", rev = "129d36d759da97dcf205886e5e1ca9ce0871a2c8" }
+# oxc port: jsr-io/jsr#1615
+jsr_npm_tarball = { git = "https://github.com/crowlKats/jsr", rev = "be3698bc7f142908cf1ff37814518057e8c756d4" }
 faster-hex = "0.10.0"
 flate2 = { version = "1.0.30", default-features = false, features = ["zlib-ng-compat"] }
 futures = "0.3.31"
@@ -70,3 +72,8 @@ lazy-regex = "3"
 open = "5.0.1"
 
 pretty_assertions = "=1.4.1"
+
+[patch.crates-io]
+# oxc port: denoland/deno_ast#331, denoland/deno_graph#638
+deno_ast = { git = "https://github.com/nathanwhit/deno_ast", branch = "oxc-port" }
+deno_graph = { git = "https://github.com/nathanwhit/deno_graph", branch = "oxc-port" }

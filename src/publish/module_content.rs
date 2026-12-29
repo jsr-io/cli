@@ -78,55 +78,60 @@ impl<TSys: ModuleContentProviderSys> ModuleContentProvider<TSys> {
     let source_parser =
       LazyGraphSourceParser::new(&self.parsed_source_cache, graph);
     let media_type = MediaType::from_specifier(specifier);
-    let parsed_source = match source_parser.get_or_parse_source(specifier)? {
-      Some(parsed_source) => parsed_source,
-      None => {
-        let data = self.sys.fs_read(path).with_context(|| {
-          format!("Unable to read file '{}'", path.display())
-        })?;
+    let allocator = deno_ast::oxc::allocator::Allocator::default();
+    let parsed_source =
+      match source_parser.get_or_parse_source(&allocator, specifier)? {
+        Some(parsed_source) => parsed_source,
+        None => {
+          let data = self.sys.fs_read(path).with_context(|| {
+            format!("Unable to read file '{}'", path.display())
+          })?;
 
-        match media_type {
-          MediaType::JavaScript
-          | MediaType::Jsx
-          | MediaType::Mjs
-          | MediaType::Cjs
-          | MediaType::TypeScript
-          | MediaType::Mts
-          | MediaType::Cts
-          | MediaType::Dts
-          | MediaType::Dmts
-          | MediaType::Dcts
-          | MediaType::Tsx => {
-            // continue
+          match media_type {
+            MediaType::JavaScript
+            | MediaType::Jsx
+            | MediaType::Mjs
+            | MediaType::Cjs
+            | MediaType::TypeScript
+            | MediaType::Mts
+            | MediaType::Cts
+            | MediaType::Dts
+            | MediaType::Dmts
+            | MediaType::Dcts
+            | MediaType::Tsx => {
+              // continue
+            }
+            MediaType::Wasm => {
+              return self.unfurl_wasm(specifier, &data, diagnostics_collector);
+            }
+            MediaType::SourceMap
+            | MediaType::Unknown
+            | MediaType::Html
+            | MediaType::Markdown
+            | MediaType::Sql
+            | MediaType::Json
+            | MediaType::Jsonc
+            | MediaType::Json5
+            | MediaType::Css => {
+              // not unfurlable data
+              return Ok(data.into_owned());
+            }
           }
-          MediaType::Wasm => {
-            return self.unfurl_wasm(specifier, &data, diagnostics_collector);
-          }
-          MediaType::SourceMap
-          | MediaType::Unknown
-          | MediaType::Html
-          | MediaType::Markdown
-          | MediaType::Sql
-          | MediaType::Json
-          | MediaType::Jsonc
-          | MediaType::Json5
-          | MediaType::Css => {
-            // not unfurlable data
-            return Ok(data.into_owned());
-          }
+
+          let text = String::from_utf8_lossy(&data);
+          deno_ast::parse_module(
+            &allocator,
+            deno_ast::ParseParams {
+              specifier: specifier.clone(),
+              text: text.into(),
+              media_type,
+              capture_tokens: false,
+              maybe_source_type: None,
+              scope_analysis: false,
+            },
+          )?
         }
-
-        let text = String::from_utf8_lossy(&data);
-        deno_ast::parse_module(deno_ast::ParseParams {
-          specifier: specifier.clone(),
-          text: text.into(),
-          media_type,
-          capture_tokens: false,
-          maybe_syntax: None,
-          scope_analysis: false,
-        })?
-      }
-    };
+      };
 
     log::debug!("Unfurling {}", specifier);
     let mut reporter = |diagnostic| {
@@ -209,7 +214,7 @@ impl<TSys: ModuleContentProviderSys> ModuleContentProvider<TSys> {
     static JSX_FRAGMENT_FACTORY_RE: Lazy<regex::Regex> =
       lazy_regex::lazy_regex!(r"(?i)^[\s*]*@jsxFragmentFactory\s+(\S+)");
 
-    let start_pos = if parsed_source.program_ref().shebang().is_some() {
+    let start_pos = if parsed_source.program().hashbang.is_some() {
       match text_info.text_str().find('\n') {
         Some(index) => index + 1,
         None => return Ok(()), // nothing in this file
@@ -225,17 +230,10 @@ impl<TSys: ModuleContentProviderSys> ModuleContentProvider<TSys> {
     };
     let jsx_options =
       self.resolve_jsx_options(specifier, text_info, diagnostic_reporter)?;
-    let leading_comments = parsed_source.get_leading_comments();
     let leading_comments_has_re = |regex: &regex::Regex| {
-      leading_comments
-        .as_ref()
-        .map(|comments| {
-          comments.iter().any(|c| {
-            c.kind == deno_ast::swc::common::comments::CommentKind::Block
-              && regex.is_match(c.text.as_str())
-          })
-        })
-        .unwrap_or(false)
+      parsed_source.get_leading_comments().any(|c| {
+        c.is_block() && regex.is_match(text_info.span_text(c.content_span()))
+      })
     };
     if !leading_comments_has_re(&JSX_RUNTIME_RE) {
       add_text_change(format!(

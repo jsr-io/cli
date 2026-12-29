@@ -10,7 +10,7 @@ repository.workspace = true
 path = "lib.rs"
 
 [dependencies]
-deno_ast = { workspace = true, features = ["view", "visit", "utils"] }
+deno_ast = { workspace = true, features = ["codegen", "scopes", "visit"] }
 deno_cache_dir = { workspace = true, features = ["sync"] }
 deno_config = { workspace = true, features = ["sync"] }
 deno_graph.workspace = true

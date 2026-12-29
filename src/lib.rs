@@ -3,6 +3,10 @@
 //! Publishing packages to JSR, packing them as npm tarballs, and managing
 //! the JSR dependencies of npm projects.
 
+// rustc 1.100's clippy flags the error types from the deno libs as too large.
+// TODO: box the large variants.
+#![allow(clippy::result_large_err)]
+
 mod factory;
 mod file_fetcher;
 mod git;

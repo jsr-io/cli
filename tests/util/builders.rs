@@ -387,11 +387,20 @@ pub fn jsr_exe_path() -> PathBuf {
   if let Ok(path) = std::env::var("JSR_TEST_EXE") {
     return PathBuf::from(path);
   }
-  // target/<profile>/deps/<test exe> -> target/<profile>/jsr
+  // The test exe is in `target/<profile>/deps/` with the old cargo build-dir
+  // layout and in `target/<profile>/build/<pkg>/<hash>/out/` with the new one
+  // (default since cargo 1.100). jsr is in `target/<profile>/`.
   let mut path = std::env::current_exe().unwrap();
   path.pop();
   if path.ends_with("deps") {
     path.pop();
+  } else if path.ends_with("out")
+    && path
+      .ancestors()
+      .nth(3)
+      .is_some_and(|p| p.ends_with("build"))
+  {
+    path = path.ancestors().nth(4).unwrap().to_path_buf();
   }
   path.join(if cfg!(windows) { "jsr.exe" } else { "jsr" })
 }
