@@ -40,7 +40,10 @@ use deno_resolver::workspace::WorkspaceResolver;
 use deno_semver::Version;
 use deno_semver::VersionReq;
 use deno_semver::jsr::JsrDepPackageReq;
+use deno_semver::jsr::JsrPackageReqReference;
 use deno_semver::npm::NpmPackageReqReference;
+use deno_semver::package::PackageReq;
+use deno_semver::package::PackageReqReference;
 use node_resolver::NodeResolverSys;
 
 use crate::NodeResolver as CliNodeResolver;
@@ -625,27 +628,7 @@ impl<TSys: SpecifierUnfurlerSys> SpecifierUnfurler<TSys> {
         None => return Ok(None),
       },
     };
-    // TODO(lucacasonato): this requires integration in deno_graph first
-    // let resolved = if let Ok(specifier) =
-    //   NpmPackageReqReference::from_specifier(&resolved)
-    // {
-    //   if let Some(scope_name) = specifier.req().name.strip_prefix("@jsr/") {
-    //     let (scope, name) = scope_name.split_once("__")?;
-    //     let new_specifier = JsrPackageReqReference::new(PackageReqReference {
-    //       req: PackageReq {
-    //         name: format!("@{scope}/{name}"),
-    //         version_req: specifier.req().version_req.clone(),
-    //       },
-    //       sub_path: specifier.sub_path().map(ToOwned::to_owned),
-    //     })
-    //     .to_string();
-    //     ModuleSpecifier::parse(&new_specifier).unwrap()
-    //   } else {
-    //     resolved
-    //   }
-    // } else {
-    //   resolved
-    // };
+    let resolved = npm_jsr_to_jsr_specifier(&resolved).unwrap_or(resolved);
     let relative_resolved = relative_url(&resolved, referrer);
     if relative_resolved == specifier {
       Ok(None) // nothing to unfurl
@@ -1103,6 +1086,22 @@ impl<TSys: SpecifierUnfurlerSys> SpecifierUnfurler<TSys> {
   }
 }
 
+fn npm_jsr_to_jsr_specifier(
+  specifier: &ModuleSpecifier,
+) -> Option<ModuleSpecifier> {
+  let npm_ref = NpmPackageReqReference::from_specifier(specifier).ok()?;
+  let (scope, name) =
+    npm_ref.req().name.strip_prefix("@jsr/")?.split_once("__")?;
+  let jsr_ref = JsrPackageReqReference::new(PackageReqReference {
+    req: PackageReq {
+      name: format!("@{scope}/{name}").as_str().into(),
+      version_req: npm_ref.req().version_req.clone(),
+    },
+    sub_path: npm_ref.sub_path().map(Into::into),
+  });
+  ModuleSpecifier::parse(&jsr_ref.to_string()).ok()
+}
+
 fn ts_types_comment(types_specifier: &str) -> Option<String> {
   let cannot_represent = types_specifier.contains("*/")
     || types_specifier.chars().any(|c| {
@@ -1277,11 +1276,9 @@ import { } from "./c";
 import type { } from "./c";
 import url from "url";
 import "@denotest/example";
-// TODO: unfurl these to jsr
-// import "npm:@jsr/std__fs@1/file";
-// import "npm:@jsr/std__fs@1";
-// import "npm:@jsr/std__fs";
-// import "@std/fs";
+import "npm:@jsr/std__fs@1/file";
+import "npm:@jsr/std__fs@1";
+import "@std/fs";
 
 const test1 = await import("lib/foo.ts");
 const test2 = await import(`lib/foo.ts`);
@@ -1339,11 +1336,9 @@ import { } from "./c.js";
 import type { } from "./c.d.ts";
 import url from "node:url";
 import "jsr:@denotest/example@^1.0.0";
-// TODO: unfurl these to jsr
-// import "npm:@jsr/std__fs@1/file";
-// import "npm:@jsr/std__fs@1";
-// import "npm:@jsr/std__fs";
-// import "@std/fs";
+import "jsr:@std/fs@1/file";
+import "jsr:@std/fs@1";
+import "jsr:@std/fs@1";
 
 const test1 = await import("./lib/foo.ts");
 const test2 = await import(`./lib/foo.ts`);
