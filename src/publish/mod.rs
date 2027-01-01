@@ -84,6 +84,7 @@ pub struct PublishOptions {
   pub allow_slow_types: bool,
   pub allow_dirty: bool,
   pub no_provenance: bool,
+  pub wait_for_approval: bool,
   pub set_version: Option<String>,
   pub sloppy_imports: bool,
   pub unstable_raw_imports: bool,
@@ -224,6 +225,7 @@ pub async fn publish(options: PublishOptions) -> Result<(), AnyError> {
     prepared_data.package_by_name,
     auth_method,
     !options.no_provenance,
+    options.wait_for_approval,
   )
   .await?;
 
@@ -1016,6 +1018,7 @@ async fn ensure_scopes_and_packages_exist(
   Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn perform_publish(
   http_client: &HttpClient,
   registry_api_url: &Url,
@@ -1024,6 +1027,7 @@ async fn perform_publish(
   mut prepared_package_by_name: HashMap<String, Rc<PreparedPublishPackage>>,
   auth_method: AuthMethod,
   provenance: bool,
+  wait_for_approval: bool,
 ) -> Result<(), AnyError> {
   let packages = prepared_package_by_name
     .values()
@@ -1048,8 +1052,10 @@ async fn perform_publish(
     &authorizations,
   )
   .await?;
-  let mut futures: FuturesUnordered<LocalBoxFuture<Result<String, AnyError>>> =
-    Default::default();
+  let mut futures: FuturesUnordered<
+    LocalBoxFuture<Result<(String, PublishOutcome), AnyError>>,
+  > = Default::default();
+  let mut staged: Vec<String> = Vec::new();
   // Collect the errors of any packages that failed to publish so that we can
   // keep publishing the remaining (independent) packages instead of aborting on
   // the first failure, then report all of them at the end.
@@ -1082,17 +1088,18 @@ async fn perform_publish(
       futures.push(
         async move {
           let display_name = package.display_name();
-          Box::pin(publish_package(
+          let outcome = Box::pin(publish_package(
             http_client,
             package,
             registry_api_url,
             registry_url,
             &authorization,
             provenance,
+            wait_for_approval,
           ))
           .await
           .with_context(|| format!("Failed to publish {}", display_name))?;
-          Ok(package_name)
+          Ok((package_name, outcome))
         }
         .boxed_local(),
       );
@@ -1110,7 +1117,12 @@ async fn perform_publish(
     };
 
     match result {
-      Ok(package_name) => publish_order_graph.finish_package(&package_name),
+      Ok((package_name, PublishOutcome::Published)) => {
+        publish_order_graph.finish_package(&package_name)
+      }
+      Ok((package_name, PublishOutcome::AwaitingApproval)) => {
+        staged.push(package_name)
+      }
       // Record the failure (preserving its context chain) and keep going so
       // that the other in-flight and queued packages are still published. We
       // intentionally don't call `finish_package` here: packages that depend on
@@ -1120,6 +1132,28 @@ async fn perform_publish(
   }
 
   if errors.is_empty() {
+    if !prepared_package_by_name.is_empty() {
+      let mut skipped = prepared_package_by_name
+        .values()
+        .map(|p| p.display_name())
+        .collect::<Vec<_>>();
+      skipped.sort();
+      log::warn!(
+        "{} Skipped publishing {} package(s) that depend on a version awaiting approval:\n{}\n  Publish them again once {} approved, or use --wait-for-approval.",
+        colors::yellow("Warning"),
+        skipped.len(),
+        skipped
+          .iter()
+          .map(|name| format!("  {}", name))
+          .collect::<Vec<_>>()
+          .join("\n"),
+        if staged.len() == 1 {
+          "it is"
+        } else {
+          "they are"
+        },
+      );
+    }
     Ok(())
   } else {
     // Any packages still left in `prepared_package_by_name` were never
@@ -1163,6 +1197,49 @@ fn combine_publish_errors(mut errors: Vec<AnyError>) -> AnyError {
   anyhow::anyhow!(message)
 }
 
+const CLIENT_FEATURES: &str = "staged-publishing";
+
+enum PublishOutcome {
+  Published,
+  AwaitingApproval,
+}
+
+async fn poll_publishing_task(
+  http_client: &HttpClient,
+  registry_api_url: &Url,
+  package: &PreparedPublishPackage,
+  mut task: registry::PublishingTask,
+  done: impl Fn(&str) -> bool,
+  interval: std::time::Duration,
+) -> Result<registry::PublishingTask, AnyError> {
+  while !done(&task.status) {
+    tokio::time::sleep(interval).await;
+    let resp = http_client
+      .get(format!("{}publish_status/{}", registry_api_url, task.id).parse()?)?
+      .header(
+        http::HeaderName::from_static("x-jsr-client-features"),
+        http::HeaderValue::from_static(CLIENT_FEATURES),
+      )
+      .send()
+      .await
+      .with_context(|| {
+        format!(
+          "Failed to get publishing status for @{}/{} at {}",
+          package.scope, package.package, package.version
+        )
+      })?;
+    task = registry::parse_response::<registry::PublishingTask>(resp)
+      .await
+      .with_context(|| {
+        format!(
+          "Failed to get publishing status for @{}/{} at {}",
+          package.scope, package.package, package.version
+        )
+      })?;
+  }
+  Ok(task)
+}
+
 async fn publish_package(
   http_client: &HttpClient,
   package: Rc<PreparedPublishPackage>,
@@ -1170,7 +1247,8 @@ async fn publish_package(
   registry_url: &Url,
   authorization: &str,
   provenance: bool,
-) -> Result<(), AnyError> {
+  wait_for_approval: bool,
+) -> Result<PublishOutcome, AnyError> {
   log::info!(
     "{} @{}/{}@{} ...",
     colors::intense_blue("Publishing"),
@@ -1199,12 +1277,16 @@ async fn publish_package(
       http::header::CONTENT_ENCODING,
       "gzip".parse().map_err(http::Error::from)?,
     )
+    .header(
+      http::HeaderName::from_static("x-jsr-client-features"),
+      http::HeaderValue::from_static(CLIENT_FEATURES),
+    )
     .send()
     .await?;
 
   let res =
     registry::parse_response::<registry::PublishingTask>(response).await;
-  let mut task = match res {
+  let task = match res {
     Ok(task) => task,
     Err(mut err) if err.code == "duplicateVersionPublish" => {
       let task = serde_json::from_value::<registry::PublishingTask>(
@@ -1219,15 +1301,25 @@ async fn publish_package(
           package.package,
           package.version
         );
-        return Ok(());
+        return Ok(PublishOutcome::Published);
       }
-      log::info!(
-        "{} @{}/{}@{}",
-        colors::yellow("Already uploaded, waiting for publishing"),
-        package.scope,
-        package.package,
-        package.version
-      );
+      if task.status == "staged" {
+        log::info!(
+          "{} @{}/{}@{}",
+          colors::yellow("Already uploaded, awaiting approval"),
+          package.scope,
+          package.package,
+          package.version
+        );
+      } else {
+        log::info!(
+          "{} @{}/{}@{}",
+          colors::yellow("Already uploaded, waiting for publishing"),
+          package.scope,
+          package.package,
+          package.version
+        );
+      }
       task
     }
     // The caller wraps every failure with a "Failed to publish <name>@<version>"
@@ -1235,27 +1327,21 @@ async fn publish_package(
     Err(err) => return Err(err.into()),
   };
 
-  let interval = std::time::Duration::from_secs(2);
-  while task.status != "success" && task.status != "failure" {
-    tokio::time::sleep(interval).await;
-    let resp = http_client
-      .get(format!("{}publish_status/{}", registry_api_url, task.id).parse()?)?
-      .send()
-      .await
-      .with_context(|| {
-        format!(
-          "Failed to get publishing status for @{}/{} at {}",
-          package.scope, package.package, package.version
-        )
-      })?;
-    task = registry::parse_response::<registry::PublishingTask>(resp)
-      .await
-      .with_context(|| {
-        format!(
-          "Failed to get publishing status for @{}/{} at {}",
-          package.scope, package.package, package.version
-        )
-      })?;
+  let mut task = poll_publishing_task(
+    http_client,
+    registry_api_url,
+    &package,
+    task,
+    |status| matches!(status, "success" | "failure" | "staged" | "rejected"),
+    std::time::Duration::from_secs(2),
+  )
+  .await?;
+
+  if task.status == "rejected" {
+    match task.error {
+      Some(error) => bail!("{}", error.message),
+      None => bail!("The version was rejected by a scope member."),
+    }
   }
 
   if let Some(error) = task.error {
@@ -1350,6 +1436,41 @@ async fn publish_package(
     }
   }
 
+  if task.status == "staged" {
+    let status_url = registry_url.join(&format!("status/{}", task.id))?;
+    log::info!(
+      "{} @{}/{}@{}",
+      colors::yellow("Uploaded, awaiting approval"),
+      package.scope,
+      package.package,
+      package.version
+    );
+    log::info!(
+      "{}",
+      colors::gray(format!(
+        "This version needs approval from scope members before it can be installed. Review it at {status_url}"
+      ))
+    );
+    if !wait_for_approval {
+      return Ok(PublishOutcome::AwaitingApproval);
+    }
+    task = poll_publishing_task(
+      http_client,
+      registry_api_url,
+      &package,
+      task,
+      |status| matches!(status, "success" | "failure" | "rejected"),
+      std::time::Duration::from_secs(10),
+    )
+    .await?;
+    if let Some(error) = task.error {
+      bail!("{}", error.message);
+    }
+    if task.status == "rejected" {
+      bail!("The version was rejected by a scope member.");
+    }
+  }
+
   log::info!(
     "{} @{}/{}@{}",
     colors::green("Successfully published"),
@@ -1365,7 +1486,7 @@ async fn publish_package(
       registry_url, package.scope, package.package, package.version
     ))
   );
-  Ok(())
+  Ok(PublishOutcome::Published)
 }
 
 fn collect_excluded_module_diagnostics(

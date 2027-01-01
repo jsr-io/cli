@@ -176,7 +176,14 @@ async fn registry_server_handler(
     // together):
     //   - tests/specs/publish/workspace_continue_on_error
     //   - tests/specs/publish/workspace_continue_blocked_dependent
-    let body = if path.contains("/packages/publish-fails") {
+    let body = if path.contains("/packages/needs-approval") {
+      serde_json::to_string_pretty(&json!({
+        "id": "needs-approval-task",
+        "status": "staged",
+        "error": null
+      }))
+      .unwrap()
+    } else if path.contains("/packages/publish-fails") {
       serde_json::to_string_pretty(&json!({
         "id": "sdfwqer-sffg-qwerasdf",
         "status": "failure",

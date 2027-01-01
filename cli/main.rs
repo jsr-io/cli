@@ -239,6 +239,11 @@ struct PublishArgs {
   #[arg(long)]
   no_provenance: bool,
 
+  /// Keep waiting for a version that needs approval from scope members until
+  /// it is approved or rejected, instead of exiting once it is uploaded.
+  #[arg(long)]
+  wait_for_approval: bool,
+
   /// Set version for a package to be published.
   /// This flag can be used while publishing individual packages and cannot
   /// be used in a workspace.
@@ -339,6 +344,7 @@ async fn run(command: Command) -> Result<(), anyhow::Error> {
         allow_slow_types: args.allow_slow_types,
         allow_dirty: args.allow_dirty,
         no_provenance: args.no_provenance,
+        wait_for_approval: args.wait_for_approval,
         set_version: args.set_version,
         sloppy_imports: config.sloppy_imports,
         unstable_raw_imports: config.unstable_raw_imports,

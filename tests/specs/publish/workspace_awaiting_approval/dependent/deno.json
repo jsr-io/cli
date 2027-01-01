@@ -1,0 +1,8 @@
+{
+  "name": "@foo/dependent",
+  "version": "1.0.0",
+  "exports": "./mod.ts",
+  "imports": {
+    "needs-approval": "jsr:@foo/needs-approval@1"
+  }
+}
