@@ -10,7 +10,6 @@ use deno_cache_dir::file_fetcher::CacheSetting;
 use deno_cache_dir::file_fetcher::NullBlobStore;
 use deno_config::workspace::WorkspaceDirectoryRc;
 use deno_npm_cache::NpmCacheSetting;
-use deno_npm_cache::NpmPackumentFormat;
 use deno_npm_installer::NpmInstallerFactoryOptions;
 use deno_npm_installer::graph::NpmCachingStrategy;
 use deno_npm_installer::lifecycle_scripts::NullLifecycleScriptsExecutor;
@@ -205,30 +204,9 @@ fn create_npm_installer_factory(
   resolver_factory: &Arc<ResolverFactory<Sys>>,
   http_client_provider: &Arc<HttpClientProvider>,
 ) -> NpmInstallerFactory {
-  // the `no-downgrade` trust policy reads `_npmUser`/`attestations`, which
-  // are only present in the full packument
-  let needs_full_packument_for_trust = resolver_factory
-    .workspace_factory()
-    .npmrc()
-    .ok()
-    .map(|rc| rc.trust_policy != deno_npmrc::TrustPolicyConfig::Off)
-    .unwrap_or(false);
-  let needs_full_packument = needs_full_packument_for_trust
-    || resolver_factory
-      .minimum_dependency_age_config()
-      .ok()
-      .and_then(|c| c.age.as_ref().and_then(|d| d.into_option()))
-      .is_some();
   NpmInstallerFactory::new(
     resolver_factory.clone(),
-    Arc::new(NpmCacheHttpClient::new(
-      http_client_provider.clone(),
-      if needs_full_packument {
-        NpmPackumentFormat::Full
-      } else {
-        NpmPackumentFormat::Abbreviated
-      },
-    )),
+    Arc::new(NpmCacheHttpClient::new(http_client_provider.clone())),
     // lifecycle scripts are never run when publishing
     Arc::new(NullLifecycleScriptsExecutor),
     deno_npm_installer::LogReporter,

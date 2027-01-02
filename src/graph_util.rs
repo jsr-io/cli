@@ -304,6 +304,7 @@ impl<'a> ModuleGraphCreator<'a> {
         } else {
           EnhanceGraphErrorMode::ShowRange
         },
+        true,
         &bare_importable_pkg_names,
       );
       bail!("{}", enhanced);
